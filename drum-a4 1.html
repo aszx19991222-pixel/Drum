@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>鼓譜編輯器</title>
+<meta name="claude:search" content="線上鼓譜編輯器，使用打擊樂五線譜。編輯畫面就是 A4 紙張，每行最多 6 小節，所見即所得。點擊譜面放入大鼓、小鼓、Hi-Hat、Crash、Ride、Tom 音符，可切換四分、八分、十六分音符，支援復原重做、複製貼上小節、BPM、節拍器、循環與單獨聆聽鼓件，並可匯出 PNG。類似 MuseScore 的鼓譜輸入。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#e3e8ec;--panel:#fff;--ink:#14202b;--muted:#6b7a88;--line:#cfd7de;--accent:#1f6f8b;--on:#fff;--z:1.5;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1116;--panel:#18222b;--ink:#e6edf2;--muted:#8a9aa8;--line:#2c3a46;--accent:#4fb3d1;--on:#0b1318;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1116;--panel:#18222b;--ink:#e6edf2;--muted:#8a9aa8;--line:#2c3a46;--accent:#4fb3d1;--on:#0b1318;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+main{max-width:1300px;margin:0 auto;padding:16px 12px 40px}
+h1{font-size:1.5rem;margin:0 0 2px}.sub{margin:0 0 12px;color:var(--muted)}
+.tools{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:10px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.sep{width:1px;align-self:stretch;background:var(--line)}
+button,input,select{font:inherit;color:var(--ink)}
+.b{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 10px;min-height:38px;cursor:pointer}
+.b:hover:not(:disabled){border-color:var(--accent)}.b:disabled{opacity:.4;cursor:default}
+.b.on{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.b.play{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:700;min-width:76px}
+.b:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.g{display:flex;align-items:center;gap:6px}.g label,.tag{color:var(--muted);font-size:.85rem}
+input[type=range]{width:110px;accent-color:var(--accent)}input[type=checkbox]{accent-color:var(--accent);width:18px;height:18px}
+input[type=text],select{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 8px;min-height:38px;max-width:150px}
+.stage{overflow:auto;padding:14px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
+.pages{display:flex;flex-direction:column;align-items:center;gap:18px;width:max-content;min-width:100%}
+svg.pg{display:block;background:#fff;width:calc(794px*var(--z));height:calc(1123px*var(--z));box-shadow:0 2px 14px rgba(0,0,0,.28);cursor:crosshair;touch-action:manipulation;flex:none}
+.hint{margin:10px 2px 0;color:var(--muted);font-size:.85rem}
+@page{size:A4;margin:0}
+@media print{html,body{background:#fff}.tools,.hint,.sub,h1{display:none}main{padding:0;max-width:none}.stage{padding:0;border:0;overflow:visible;background:#fff}.pages{display:block;width:auto;min-width:0}svg.pg{width:210mm;height:297mm;box-shadow:none;break-after:page}.ui{display:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>鼓譜編輯器</h1>
+<p class="sub">畫面就是 A4 紙張，每行最多 6 小節。點譜面放入音符，再點一次移除。</p>
+<div class="tools">
+  <button class="b play" id="play">播放</button>
+  <div class="g"><label for="bpm">BPM</label><input type="range" id="bpm" min="50" max="220" value="100"><b id="bpmV">100</b></div>
+  <div class="g"><input type="checkbox" id="met"><label for="met">節拍器</label></div>
+  <div class="g"><input type="checkbox" id="loop" checked><label for="loop">循環</label></div>
+  <span class="sep"></span>
+  <div class="g"><span class="tag">音符</span><button class="b" data-r="4">四分</button><button class="b on" data-r="2">八分</button><button class="b" data-r="1">十六分</button></div>
+  <span class="sep"></span>
+  <button class="b" id="undo">復原</button><button class="b" id="redo">重做</button>
+  <button class="b" id="copy">複製小節</button><button class="b" id="paste">貼上小節</button>
+  <button class="b" id="addb">加小節</button><button class="b" id="delb">刪小節</button>
+  <span class="sep"></span>
+  <div class="g"><span class="tag">顯示大小</span><button class="b" data-z="1">100%</button><button class="b on" data-z="1.5">150%</button><button class="b" data-z="2">200%</button></div>
+</div>
+<div class="tools"><span class="tag">單獨聆聽</span><span id="solos" class="g" style="flex-wrap:wrap"></span><button class="b" id="unsolo">全部發聲</button></div>
+<div class="stage" id="stage"><div class="pages" id="pages"></div></div>
+<div class="tools" style="margin-top:10px">
+  <input type="text" id="sname" placeholder="曲目名稱" aria-label="曲目名稱（會印在第一頁）"><button class="b" id="save">儲存曲目</button>
+  <select id="songs" aria-label="我的曲目"></select><button class="b" id="load">開啟</button><button class="b" id="del">刪除</button>
+  <span class="sep"></span><button class="b" id="png" hidden>匯出 PNG</button>
+</div>
+<p class="hint">按小節左上角的數字可選取小節，再複製或貼上。存成 PDF 請用本頁的「匯出 → PDF」，輸出就是你看到的 A4 版面。曲目存在這個瀏覽器裡。</p>
+</main>
+<script>
+(function(){
+var LANES=[
+ {id:"cr",n:"Crash",p:-2,x:1},{id:"hh",n:"Hi-Hat",p:-1,x:1},{id:"rd",n:"Ride",p:0,x:1},
+ {id:"t1",n:"Tom",p:1},{id:"sn",n:"Snare",p:3},{id:"ft",n:"Floor",p:5},{id:"bd",n:"Kick",p:7,dn:1}];
+var S=16,PW=794,PH=1123,PER=6,ROWS=10,SYS=96,MG=30,X0=60,BW=(PW-X0-MG)/PER,SW=(BW-14)/S,HS=3.5;
+var st={bars:4,bpm:100,title:"",grid:{}},res=2,sel=0,clip=null,hist=[],fut=[];
+var solo={},ctx,nb,playing=false,step=0,nextT=0,timer,ended=false,dl=null;
+var $=function(i){return document.getElementById(i)};
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function blank(n){var g={};LANES.forEach(function(l){g[l.id]=new Array(n*S).fill(0)});return g}
+function basic(n){var g=blank(n);for(var b=0;b<n;b++){var o=b*S;for(var i=0;i<S;i+=2)g.hh[o+i]=1;g.bd[o]=g.bd[o+8]=1;g.sn[o+4]=g.sn[o+12]=1}g.cr[0]=1;return g}
+function snap(){return JSON.stringify({bars:st.bars,bpm:st.bpm,title:st.title,grid:st.grid})}
+function push(){hist.push(snap());if(hist.length>100)hist.shift();fut=[];btns()}
+function apply(s){var d=JSON.parse(s);st.bars=d.bars;st.bpm=d.bpm;st.title=d.title||"";st.grid=d.grid;sel=Math.min(sel,st.bars-1);$("sname").value=st.title;draw();persist()}
+function persist(){try{localStorage.setItem("drum-cur2",snap())}catch(e){}}
+function btns(){$("undo").disabled=!hist.length;$("redo").disabled=!fut.length;$("paste").disabled=!clip;$("delb").disabled=st.bars<2;$("addb").disabled=st.bars>=240}
+function rowTop(p,r){return (p===0?112:72)+r*SYS}
+
+/* ---- drawing ---- */
+function ln(a,b,c,d,w){return '<line x1="'+a+'" y1="'+b+'" x2="'+c+'" y2="'+d+'" stroke="currentColor" stroke-width="'+(w||.8)+'"/>'}
+function head(x,y,isx){return isx?'<path d="M'+(x-3.3)+' '+(y-3.3)+'l6.6 6.6m0-6.6l-6.6 6.6" stroke="currentColor" stroke-width="1.4"/>':'<ellipse cx="'+x+'" cy="'+y+'" rx="3.9" ry="2.9" fill="currentColor" transform="rotate(-18 '+x+' '+y+')"/>'}
+function rest(x,y){return '<path d="M'+x+' '+y+'l3.5 4l-3.5 4l3.5 4l-2 3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>'}
+function bar(b,p,ex){
+  var r=Math.floor(b/PER)%ROWS,c=b%PER,x0=X0+c*BW,top=rowTop(p,r),o=b*S,h="",ST=top-24;
+  function X(s){return x0+8+s*SW}function Y(q){return top+q*HS}
+  if(!ex&&b===sel)h+='<rect class="ui" x="'+x0+'" y="'+(top-30)+'" width="'+BW+'" height="'+(28+30+46)+'" fill="#1f6f8b" opacity=".1"/>';
+  for(var k=0;k<5;k++)h+=ln(x0,top+k*7,x0+BW,top+k*7,.8);
+  h+=ln(x0+BW,top,x0+BW,top+28,b===st.bars-1?2.2:1);
+  if(c===0){h+=ln(x0,top,x0,top+28,1);h+='<rect x="32" y="'+(top+7)+'" width="3" height="14" fill="currentColor"/><rect x="38" y="'+(top+7)+'" width="3" height="14" fill="currentColor"/>'}
+  if(b===0)h+='<text x="44" y="'+(top+13)+'" font-size="12" font-weight="700" fill="currentColor">4</text><text x="44" y="'+(top+27)+'" font-size="12" font-weight="700" fill="currentColor">4</text>';
+  h+='<text x="'+(x0+2)+'" y="'+(top-12)+'" font-size="8.5" fill="currentColor" opacity=".55">'+(b+1)+'</text>';
+  var hasK=false,i;for(i=0;i<S;i++)if(st.grid.bd[o+i])hasK=true;
+  for(var bt=0;bt<4;bt++){
+    var ev=[];
+    for(var s=bt*4;s<bt*4+4;s++){var hd=[];LANES.forEach(function(l){if(!l.dn&&st.grid[l.id][o+s])hd.push(l)});if(hd.length)ev.push({s:s,hd:hd})}
+    if(!ev.length)h+=rest(X(bt*4)+1,top+5);
+    ev.forEach(function(e,j){
+      var nx=j<ev.length-1?ev[j+1].s:bt*4+4;e.d=nx-e.s;e.x=X(e.s);
+      var low=-9;e.hd.forEach(function(l){low=Math.max(low,l.p);h+=head(e.x,Y(l.p),l.x);if(l.p<0)for(var q=-2;q>=l.p;q-=2)h+=ln(e.x-6,Y(q),e.x+6,Y(q),.8)});
+      h+=ln(e.x+3.6,Y(low),e.x+3.6,ST,.9);
+    });
+    var gr=ev.filter(function(e){return e.d<4});
+    if(gr.length>=2){
+      h+=ln(gr[0].x+3.6,ST,gr[gr.length-1].x+3.6,ST,2.4);
+      gr.forEach(function(e,j){if(e.d>1)return;var pv=gr[j-1],nv=gr[j+1];
+        if(nv&&nv.d===1&&nv.s===e.s+1)h+=ln(e.x+3.6,ST+4.4,nv.x+3.6,ST+4.4,2);
+        else if(!(pv&&pv.d===1&&pv.s===e.s-1))h+=ln(e.x+3.6,ST+4.4,e.x+(nv?7:0),ST+4.4,2)});
+    }else if(gr.length===1){var g0=gr[0];h+='<path d="M'+(g0.x+3.6)+' '+ST+' q6 5 3 12" fill="none" stroke="currentColor" stroke-width="1.2"/>'+(g0.d===1?'<path d="M'+(g0.x+3.6)+' '+(ST+4)+' q6 5 3 12" fill="none" stroke="currentColor" stroke-width="1.2"/>':'')}
+  }
+  if(hasK){
+    for(i=0;i<S;i++)if(st.grid.bd[o+i]){var kx=X(i);h+=head(kx,Y(7),0)+ln(kx-3.6,Y(7),kx-3.6,top+43,.9)}
+    for(var b2=0;b2<4;b2++){var any=false;for(var s2=b2*4;s2<b2*4+4;s2++)if(st.grid.bd[o+s2])any=true;if(!any)h+=rest(X(b2*4)+1,top+17)}
+  }
+  return h;
+}
+function page(p,pages,ex){
+  var h='<svg xmlns="http://www.w3.org/2000/svg" class="pg" data-p="'+p+'" viewBox="0 0 '+PW+' '+PH+'" style="color:#111" font-family="\'Noto Sans TC\',\'PingFang TC\',\'Microsoft JhengHei\',sans-serif"><rect width="'+PW+'" height="'+PH+'" fill="#fff"/>';
+  if(p===0){h+='<text x="'+(PW/2)+'" y="50" font-size="24" font-weight="700" text-anchor="middle" fill="#111">'+esc(st.title||"無標題鼓譜")+'</text><text x="'+(PW-MG)+'" y="76" font-size="11" text-anchor="end" fill="#111">BPM '+st.bpm+'</text>'}
+  var from=p*PER*ROWS,to=Math.min(st.bars,from+PER*ROWS);
+  for(var b=from;b<to;b++)h+=bar(b,p,ex);
+  h+='<text x="'+(PW/2)+'" y="'+(PH-24)+'" font-size="9" text-anchor="middle" fill="#111" opacity=".6">'+(p+1)+' / '+pages+'</text>';
+  if(!ex)h+='<rect class="ui ph" id="ph'+p+'" width="2" height="76" fill="#1f6f8b" opacity=".7" display="none"/>';
+  return h+'</svg>';
+}
+function nPages(){return Math.max(1,Math.ceil(st.bars/(PER*ROWS)))}
+function draw(){var n=nPages(),h="";for(var p=0;p<n;p++)h+=page(p,n,false);$("pages").innerHTML=h;$("bpm").value=st.bpm;$("bpmV").textContent=st.bpm;btns()}
+
+/* ---- input ---- */
+$("pages").addEventListener("click",function(e){
+  var sv=e.target.closest("svg.pg");if(!sv)return;var p=+sv.dataset.p,R=sv.getBoundingClientRect(),k=R.width/PW;
+  var x=(e.clientX-R.left)/k,y=(e.clientY-R.top)/k;
+  var r=Math.floor((y-(rowTop(p,0)-34))/SYS),c=Math.floor((x-X0)/BW);
+  if(r<0||r>=ROWS||c<0||c>=PER)return;
+  var b=(p*ROWS+r)*PER+c;if(b>=st.bars)return;
+  var x0=X0+c*BW,top=rowTop(p,r);
+  if(y<top-8&&x<x0+22){sel=b;draw();return}
+  var s=Math.round((x-x0-8)/SW/res)*res;s=Math.max(0,Math.min(S-1,s));
+  var q=(y-top)/HS,best=null,bd=99;LANES.forEach(function(l){var d=Math.abs(l.p-q);if(d<bd){bd=d;best=l}});
+  if(bd>1.8)return;
+  push();var i=b*S+s,v=st.grid[best.id][i]?0:1;st.grid[best.id][i]=v;sel=b;
+  if(v){ensure();hit(best.id,ctx.currentTime)}
+  draw();persist();
+});
+document.querySelectorAll("[data-r]").forEach(function(n){n.onclick=function(){res=+n.dataset.r;document.querySelectorAll("[data-r]").forEach(function(m){m.classList.toggle("on",m===n)})}});
+document.querySelectorAll("[data-z]").forEach(function(n){n.onclick=function(){document.documentElement.style.setProperty("--z",n.dataset.z);document.querySelectorAll("[data-z]").forEach(function(m){m.classList.toggle("on",m===n)})}});
+$("undo").onclick=function(){if(!hist.length)return;fut.push(snap());apply(hist.pop())};
+$("redo").onclick=function(){if(!fut.length)return;hist.push(snap());apply(fut.pop())};
+$("copy").onclick=function(){clip={};LANES.forEach(function(l){clip[l.id]=st.grid[l.id].slice(sel*S,sel*S+S)});btns()};
+$("paste").onclick=function(){if(!clip)return;push();LANES.forEach(function(l){for(var i=0;i<S;i++)st.grid[l.id][sel*S+i]=clip[l.id][i]});draw();persist()};
+$("addb").onclick=function(){push();LANES.forEach(function(l){st.grid[l.id]=st.grid[l.id].concat(new Array(S).fill(0))});st.bars++;sel=st.bars-1;stopP();draw();persist()};
+$("delb").onclick=function(){if(st.bars<2)return;push();LANES.forEach(function(l){st.grid[l.id].splice(sel*S,S)});st.bars--;sel=Math.min(sel,st.bars-1);stopP();draw();persist()};
+$("bpm").oninput=function(){st.bpm=+this.value;$("bpmV").textContent=st.bpm;persist()};
+$("bpm").onchange=function(){draw()};
+$("sname").oninput=function(){st.title=this.value;draw();persist()};
+(function(){var h="";LANES.forEach(function(l){h+='<button class="b" data-s="'+l.id+'">'+l.n+'</button>'});$("solos").innerHTML=h;
+ $("solos").onclick=function(e){var t=e.target.closest("[data-s]");if(!t)return;var k=t.dataset.s;if(solo[k])delete solo[k];else solo[k]=1;t.classList.toggle("on",!!solo[k])};
+ $("unsolo").onclick=function(){solo={};document.querySelectorAll("[data-s]").forEach(function(n){n.classList.remove("on")})}})();
+
+/* ---- sound ---- */
+function ensure(){if(!ctx){var A=window.AudioContext||window.webkitAudioContext;ctx=new A();nb=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);var d=nb.getChannelData(0);for(var i=0;i<d.length;i++)d[i]=Math.random()*2-1}if(ctx.state==="suspended")ctx.resume()}
+function tone(t,a,b,d,v,ty){var o=ctx.createOscillator(),g=ctx.createGain();o.type=ty||"sine";o.frequency.setValueAtTime(a,t);o.frequency.exponentialRampToValueAtTime(b,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+d+.02)}
+function noise(t,d,v,hp){var s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=nb;f.type="highpass";f.frequency.value=hp;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(f).connect(g).connect(ctx.destination);s.start(t);s.stop(t+d+.02)}
+function hit(id,t){
+ if(id==="bd")tone(t,150,45,.28,.9);else if(id==="sn"){noise(t,.18,.5,1500);tone(t,200,120,.1,.4)}
+ else if(id==="hh")noise(t,.05,.25,7000);else if(id==="cr")noise(t,.9,.3,4500);else if(id==="rd"){noise(t,.4,.12,6000);tone(t,3200,3000,.3,.05)}
+ else if(id==="t1")tone(t,220,110,.3,.7);else if(id==="ft")tone(t,140,70,.38,.8)}
+function clk(t,acc){tone(t,acc?1600:1100,acc?1500:1000,.04,.35,"square")}
+function setNow(i){document.querySelectorAll(".ph").forEach(function(n){n.setAttribute("display","none")});if(i<0)return;
+ var b=Math.floor(i/S),s=i%S,rr=Math.floor(b/PER),p=Math.floor(rr/ROWS),r=rr%ROWS,c=b%PER,n=$("ph"+p);if(!n)return;
+ n.setAttribute("x",X0+c*BW+8+s*SW-3);n.setAttribute("y",rowTop(p,r)-26);n.removeAttribute("display")}
+function sched(){var tot=st.bars*S;
+ while(!ended&&nextT<ctx.currentTime+.12){
+  (function(i,t){
+   LANES.forEach(function(l){if(st.grid[l.id][i]&&(!Object.keys(solo).length||solo[l.id]))hit(l.id,t)});
+   if($("met").checked&&i%4===0)clk(t,i%S===0);
+   setTimeout(function(){if(playing)setNow(i)},Math.max(0,(t-ctx.currentTime)*1000));
+  })(step,nextT);
+  nextT+=60/st.bpm/4;step++;
+  if(step>=tot){if($("loop").checked)step=0;else{ended=true;setTimeout(stopP,(nextT-ctx.currentTime)*1000)}}
+ }}
+function startP(){ensure();playing=true;ended=false;step=sel*S;nextT=ctx.currentTime+.05;$("play").textContent="停止";timer=setInterval(sched,25);sched()}
+function stopP(){if(!playing)return;playing=false;clearInterval(timer);setNow(-1);$("play").textContent="播放"}
+$("play").onclick=function(){playing?stopP():startP()};
+
+/* ---- songs ---- */
+function songs(){try{return JSON.parse(localStorage.getItem("drum-songs")||"{}")}catch(e){return {}}}
+function listSongs(){var s=songs(),h="";Object.keys(s).forEach(function(k){h+='<option value="'+esc(k)+'">'+esc(k)+'</option>'});$("songs").innerHTML=h||"<option value=''>（尚無曲目）</option>"}
+$("save").onclick=function(){var n=$("sname").value.trim();if(!n)return;var s=songs();s[n]=JSON.parse(snap());try{localStorage.setItem("drum-songs",JSON.stringify(s))}catch(e){}listSongs();$("songs").value=n};
+$("load").onclick=function(){var k=$("songs").value,s=songs();if(!k||!s[k])return;push();stopP();var d=s[k];d.title=d.title||k;apply(JSON.stringify(d))};
+$("del").onclick=function(){var k=$("songs").value,s=songs();if(!k||!s[k])return;delete s[k];try{localStorage.setItem("drum-songs",JSON.stringify(s))}catch(e){}listSongs()};
+
+/* ---- PNG export (all pages stacked) ---- */
+$("png").onclick=function(){
+ if(!dl)return;var n=nPages(),H=PH*n,inner="";
+ for(var p=0;p<n;p++)inner+=page(p,n,true).replace("<svg ",'<svg y="'+(p*PH)+'" width="'+PW+'" height="'+PH+'" ');
+ var svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+PW+'" height="'+H+'">'+inner+'</svg>';
+ var img=new Image();img.onload=function(){var c=document.createElement("canvas");c.width=PW*2;c.height=H*2;var g=c.getContext("2d");g.scale(2,2);g.drawImage(img,0,0);
+  c.toBlob(function(bl){if(bl)dl.save({filename:(st.title.trim()||"drum-score")+".png",data:bl}).catch(function(){})},"image/png")};
+ img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
+};
+if(window.claude&&claude.use){claude.use("downloads").then(function(d){if(d){dl=d;$("png").hidden=false}}).catch(function(){})}
+
+/* ---- init ---- */
+try{var r0=localStorage.getItem("drum-cur2");if(r0){var d0=JSON.parse(r0);if(d0&&d0.grid&&d0.grid.bd&&d0.grid.bd.length===d0.bars*S){st.bars=d0.bars;st.bpm=d0.bpm;st.title=d0.title||"";st.grid=d0.grid}}}catch(e){}
+if(!st.grid.bd)st.grid=basic(4);
+$("sname").value=st.title;listSongs();draw();
+})();
+</script>
+</body>
+</html>
